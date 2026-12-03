@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicpacks.io/protocol/1.0/schemas/level.schema.json",
+  "title": "Verification level",
+  "type": "string",
+  "enum": [
+    "L0",
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+  ],
+  "description": "L0 catalogued, L1 executed, L2 test-verified, L3 human-verified, L4 reproducible"
+}

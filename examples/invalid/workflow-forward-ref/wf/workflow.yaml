@@ -1,0 +1,7 @@
+steps:
+  - id: first
+    use: demo-space/checked@1.0.0
+    with: {x: "${{ steps.second.outputs.OUT }}"}
+  - id: second
+    use: demo-space/reviewed@1.0.0
+    outputs: [OUT]

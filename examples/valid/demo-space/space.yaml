@@ -1,0 +1,6 @@
+id: demo-space
+title: Demo space
+category: data
+visibility: private
+owner: alice
+env: []

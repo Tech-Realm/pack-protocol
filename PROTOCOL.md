@@ -1,0 +1,147 @@
+# Pack Protocol 1.0
+
+Status: 1.0, stable. Licence: Apache-2.0 (spec, schemas, conformance suite, reference reader).
+The key words MUST, SHOULD and MAY are used as in RFC 2119.
+
+Pack Protocol is an open format for **packs**: small, tested recipes that let any AI agent finish one job and prove it.
+A pack bundles a spec, optional code, ways to run it, and outcome checks that say what "done" means. Packs live in **spaces**.
+A **registry** lists, shares and counts packs over HTTP. Any lab, agent, client or registry can implement it. The reference
+implementation is LogicPacks (`lp`, api.logicpacks.io).
+
+Machine-readable parts: `schemas/*.schema.json` (JSON Schema 2020-12) and `openapi.json` (registry API, OpenAPI 3.1).
+Conformance: `conformance/run.py` (section 10).
+
+## 1. Files and encoding
+
+Files are UTF-8. `.yaml` files MUST use the YAML subset that the reference reader parses: block mappings and lists, flow
+`[a, b]` and `{k: v}`, plain/quoted scalars, `#` comments. No anchors, tags or multi-documents. JSON is valid in their place.
+No file in a pack may exceed 1 MB; large media is linked from `refs/`.
+
+## 2. Space
+
+```
+space.yaml      REQUIRED  schemas/space.schema.json
+README.md       REQUIRED  for people
+AGENTS.md       REQUIRED  how an agent uses this space
+<pack>/         any folder (any depth) containing pack.yaml
+```
+
+`visibility` is `private`, `team` or `public-approved`. In a file, `public-approved` is a request: a registry MUST NOT list a
+space publicly until it has reviewed it (registries report `public-pending` meanwhile). `env` declares the key NAMES packs
+may use. Never values.
+
+## 3. Pack
+
+```
+pack.yaml                 REQUIRED  schemas/pack.schema.json
+spec/SPEC.md              REQUIRED  headings: Goal, Steps, Edge cases, Don'ts (any level, case-insensitive)
+spec/source.md            REQUIRED  redacted origin notes (no secrets, no personal data)
+outcome/checks.yaml       REQUIRED  schemas/checks.schema.json
+code/                     OPTIONAL
+refs/                     OPTIONAL  links + rights notes
+workflow.yaml             OPTIONAL  makes the pack a workflow (section 5)
+CHANGELOG.md              OPTIONAL
+outcome/results.json      written by clients (section 6), schemas/run-evidence.schema.json
+outcome/reviews/*.yaml    written by clients (section 6), schemas/review.schema.json
+```
+
+Rules: `name` MUST equal the folder name. Every `needs.env` name MUST be declared in the space's `env`. Each `version` is
+`MAJOR.MINOR[.PATCH][-suffix]` and a published version's files MUST NOT change (publish a new version instead).
+
+### 3.1 Evidence fields
+
+`outcome`, `outcome_id`, `inputs`, `tools`, `compute`, `domain_knowledge`, `evidence`, `compatibility` describe what the pack
+proves and needs. They are OPTIONAL. Validators SHOULD warn when they are missing and MUST NOT fail a pack for that, except
+a malformed `outcome_id`. `outcome_id` is a slug shared by every variant of the same outcome (431 store-specific
+ordering packs share one `outcome_id`). `verification`, `reliability` and `cost` are computed (section 6). Values written
+in pack.yaml are ignored.
+
+### 3.2 Routes
+
+`routes` lists ways to run the pack in order of preference. Each has `id`, `needs` (`tools`, `env`, `machine`/`machines`),
+optional `run` (a shell command run in the pack folder) and `cost` (`free | subscription | local | paid`). A client MUST pick
+the first route whose needs are met, unless the user forces one, and SHOULD record the route used. Free routes SHOULD come first.
+Route `env` names MUST also be in `needs.env`.
+
+## 4. Checks
+
+`outcome/checks.yaml` lists commands run in the pack folder. A check passes when the exit code equals `expect_exit`
+(default 0), stdout contains `expect_stdout` if given, and matches `expect_regex` (multiline) if given, within `timeout`
+seconds (default 120). Checks receive `LP_PACK_DIR`, `LP_PACK`, `LP_ROUTE` and inputs as `LP_IN_<NAME>`. `rubric` lines are
+for a person or agent to judge and are never executed.
+
+## 5. Workflows
+
+`workflow.yaml` (schemas/workflow.schema.json) chains packs. `use` MUST pin `<space>/<pack>@<version>`. `with` values may
+reference `${{ inputs.NAME }}` and `${{ steps.<id>.outputs.NAME }}` of EARLIER steps' declared `outputs` only. A runner runs
+steps in order. For each step it runs `run` (if any), then that pack's checks, and every declared output MUST be written as
+`NAME=value` lines to the file named by `$LP_OUTPUTS` before the next step starts. The run stops at the first failure.
+
+## 6. Evidence and verification levels
+
+A client that runs checks MUST record the result per version in `outcome/results.json`: `ok`, `passed`, `total`, `route`,
+`secs`, and a `history` of runs, each with an environment fingerprint `env` (a hash of OS, CPU, runtime, machine) and an
+inputs fingerprint `inputs` (a hash of the `LP_IN_*` values, `default` when none).
+
+| level | name | rule (for the current version) |
+|---|---|---|
+| L0 | catalogued | no recorded run |
+| L1 | executed | latest run did not pass every check |
+| L2 | test-verified | latest run passed every check |
+| L3 | human-verified | L2 + at least one valid `approve` review by someone other than the author, notes >= 30 characters |
+| L4 | reproducible | L3 + passing runs over >= 3 distinct `inputs` and >= 2 distinct `env` |
+
+The author is `pack.yaml` `author`, else the space `owner`. A review is valid when its Ed25519 `sig` verifies with `pubkey`
+over the canonical JSON (sorted keys, separators `,` `:`) of `pack, space, version, reviewer, date, verdict, notes, evidence,
+run`. Registries MUST also check that `pubkey` is registered to `reviewer`. `reliability` = passing runs / runs in history.
+`cost` = measured compute seconds (and API spend when known).
+
+## 7. Secrets
+
+Key VALUES MUST NOT appear in any pack or space file, registry request, ticket, log or review. Packs name keys
+(`UPPER_SNAKE`). Clients give programs placeholders and substitute real values only on the wire to allowed hosts. The reference
+client uses `lp_sealed_<20 hex>`. Clients MUST refuse to publish, and registries MUST refuse (HTTP 422) any body or query
+containing a secret-looking value. At minimum that covers provider API keys (`sk-…`, `ghp_…`, `AKIA…`, `xox?-…`, `sk_live_…`)
+and PEM private keys. A line marked `lp-scan: allow` is exempt in files.
+
+## 8. Registry API
+
+See `openapi.json`. Summary:
+
+- **Identity.** `POST /v1/users {handle, pubkey}` signed with that key. Handles: `^[a-z][a-z0-9_]{2,29}$`, reserved words blocked.
+- **Signed requests.** Headers `X-LP-User`, `X-LP-Time` (unix seconds, ±300 s), and `X-LP-Sig` = base64url Ed25519 signature
+  over `METHOD\npath?query\nts\nsha256hex(body)`.
+- **Discover.** `GET /v1/spaces?q=&category=`, `GET /v1/packs?q=&category=&space=`, `GET /v1/categories`,
+  `GET /v1/users/{h}/profile`. Unsigned callers see only `public-approved` spaces. Search matches all words.
+- **Fetch.** `GET /v1/spaces/{id}`, `GET /v1/spaces/{id}/packs/{pack}/bundle[?version=]` (`_space` = space files). Answer 404
+  for anything the caller can't see; never 403, so existence isn't leaked.
+- **Publish.** `POST /v1/spaces` (metadata only), `PUT …/bundle` (files, secret-scanned).
+- **Share.** `POST /v1/invites {to, kind: space|pack|key, target, role, ttl}`. Nothing is shared until
+  `POST /v1/invites/{id}/accept`. `reject` (recipient) and `cancel` (sender) end it. `POST /v1/unshare` removes access at once.
+  Key invites grant use through the owner's agent, never the value.
+- **Review.** `POST /v1/reviews` (section 6 record, verified against the reviewer's registered key).
+- **Stats.** `GET /v1/stats` (schemas/stats.schema.json): `packs` (coverage), `unique_outcomes` (distinct `outcome_id`; a pack
+  without one counts alone), `levels` (packs per level), and `headline` = { `verified_outcomes_L2plus`,
+  `human_verified_L3plus` }. An L3/L4 claim without a registry-recorded qualifying review counts as L2.
+- Errors are `{"error": "..."}` with 400/401/403/404/409/413/422.
+
+## 9. Agent access (informative)
+
+Clients SHOULD expose packs to agents with these MCP tools: `search_packs`, `get_pack`, `run_pack`, `check_pack`,
+`push_pack`, `share`, `list_invites`, `accept_invite`, `reject_invite`, `review_pack`, `my_packs`. The read-only tools are
+annotated as such. Tools that run code, publish or share say so in their descriptions and need the user's approval.
+
+## 10. Conformance
+
+- A **pack/space** conforms when `python3 conformance/run.py files <dir>` passes.
+- A **registry** conforms when `python3 conformance/run.py registry <url>` passes (public behaviour: shapes, visibility,
+  stats invariants, secret refusal, signatures, 404 for invisible things).
+- A **client** conforms when the packs and spaces it writes pass `files` and it computes the same levels as
+  `reference/packreader.py` on `examples/valid`.
+
+`python3 conformance/run.py self-test` checks the suite itself: `examples/valid` must pass, and every case in `examples/invalid` must fail.
+
+## 11. Versioning
+
+This document is Pack Protocol 1.0. Additive changes (new optional fields, endpoints) bump the minor version. Breaking
+changes bump the major version, and schema `$id`s carry the version.

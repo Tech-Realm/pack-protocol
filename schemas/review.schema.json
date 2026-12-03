@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicpacks.io/protocol/1.0/schemas/review.schema.json",
+  "title": "outcome/reviews/<version>-<reviewer>-<time>.yaml",
+  "type": "object",
+  "required": [
+    "pack",
+    "version",
+    "reviewer",
+    "date",
+    "verdict",
+    "notes",
+    "pubkey",
+    "sig"
+  ],
+  "properties": {
+    "pack": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "space": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "type": "string"
+    },
+    "reviewer": {
+      "type": "string"
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "approve",
+        "reject",
+        "needs-work"
+      ]
+    },
+    "notes": {
+      "type": "string",
+      "minLength": 30
+    },
+    "evidence": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "run": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pubkey": {
+      "type": "string",
+      "description": "base64url Ed25519 public key"
+    },
+    "sig": {
+      "type": "string",
+      "description": "base64url Ed25519 signature over canonical JSON of pack, space, version, reviewer, date, verdict, notes, evidence, run (sorted keys, no spaces)"
+    }
+  }
+}

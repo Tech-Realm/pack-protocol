@@ -1,0 +1,4 @@
+checks:
+  - name: counts
+    run: python3 code/count.py outcome/fixtures/a.csv
+    expect_stdout: "2"

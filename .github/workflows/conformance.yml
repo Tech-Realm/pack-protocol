@@ -1,0 +1,16 @@
+name: conformance
+on: [push, pull_request]
+jobs:
+  self-test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.9", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python conformance/run.py self-test
+      - run: python -m reference.packreader examples/valid/demo-space

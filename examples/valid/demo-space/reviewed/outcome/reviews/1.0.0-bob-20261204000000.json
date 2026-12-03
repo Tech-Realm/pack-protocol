@@ -1,0 +1,13 @@
+{
+  "pack": "reviewed",
+  "space": "demo-space",
+  "version": "1.0.0",
+  "reviewer": "bob",
+  "date": "2026-12-04",
+  "verdict": "approve",
+  "notes": "Ran count.py on a 3-row and an empty CSV; printed 2 and 0 as expected.",
+  "evidence": null,
+  "run": "r_0000000001",
+  "pubkey": "5SH6bjS3tRsYvn8DeJSBinV0M5h7ECt2M_q--FRGc7g",
+  "sig": "agxwrqJAJZ0O13O7_dlHKLwZfNPS7baQJZY9_qTmC9mvaWgmvST6sY0QIWfCUJD2ej-q_DtL0f6JPQV15ED6DQ"
+}

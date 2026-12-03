@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicpacks.io/protocol/1.0/schemas/stats.schema.json",
+  "title": "GET /v1/stats",
+  "type": "object",
+  "required": [
+    "packs",
+    "unique_outcomes",
+    "levels",
+    "headline"
+  ],
+  "properties": {
+    "packs": {
+      "type": "integer"
+    },
+    "unique_outcomes": {
+      "type": "integer"
+    },
+    "levels": {
+      "type": "object",
+      "required": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "additionalProperties": {
+        "type": "integer"
+      }
+    },
+    "unique_outcomes_by_level": {
+      "type": "object"
+    },
+    "headline": {
+      "type": "object",
+      "required": [
+        "verified_outcomes_L2plus",
+        "human_verified_L3plus"
+      ],
+      "properties": {
+        "verified_outcomes_L2plus": {
+          "type": "integer"
+        },
+        "human_verified_L3plus": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

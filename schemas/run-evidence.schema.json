@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicpacks.io/protocol/1.0/schemas/run-evidence.schema.json",
+  "title": "outcome/results.json",
+  "type": "object",
+  "description": "keyed by pack version",
+  "additionalProperties": {
+    "type": "object",
+    "required": [
+      "ok",
+      "passed",
+      "total"
+    ],
+    "properties": {
+      "run": {
+        "type": "string"
+      },
+      "ok": {
+        "type": "boolean"
+      },
+      "passed": {
+        "type": "integer"
+      },
+      "total": {
+        "type": "integer"
+      },
+      "failed": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "route": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "at": {
+        "type": "string"
+      },
+      "secs": {
+        "type": "number"
+      },
+      "env": {
+        "type": "string"
+      },
+      "inputs": {
+        "type": "string"
+      },
+      "history": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "run",
+            "ok",
+            "at"
+          ],
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "at": {
+              "type": "string"
+            },
+            "route": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "secs": {
+              "type": "number"
+            },
+            "env": {
+              "type": "string",
+              "description": "environment fingerprint (OS, CPU, runtime, machine), hashed"
+            },
+            "inputs": {
+              "type": "string",
+              "description": "inputs fingerprint, hashed; 'default' when none given"
+            }
+          }
+        }
+      },
+      "reliability": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "cost": {
+        "type": "object",
+        "properties": {
+          "compute_secs_avg": {
+            "type": "number"
+          },
+          "api_usd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+name: other-name
+version: 1.0.0
+category: data
+summary: Count rows in a CSV file
+needs: {env: [], tools: [python3]}
+tested_with: [any-agent]
+license: Apache-2.0
+author: alice
+outcome: number of data rows printed
+outcome_id: csv-row-count
+inputs: [csv file]
+compute: any, < 1 s
+domain_knowledge: none
+compatibility: [macos, linux, windows]
+routes:
+  - id: local
+    needs: {tools: [python3]}
+    run: python3 code/count.py
+    cost: free
