@@ -19,11 +19,29 @@
         "secs": 0.05,
         "env": "darwin-1a2b3c4d",
         "inputs": "default"
+      },
+      {
+        "run": "r_0000000002",
+        "ok": true,
+        "at": "2026-12-04T00:00:00",
+        "route": "local",
+        "secs": 0.05,
+        "env": "darwin-1a2b3c4d",
+        "inputs": "default"
+      },
+      {
+        "run": "r_0000000003",
+        "ok": true,
+        "at": "2026-12-04T00:00:00",
+        "route": "local",
+        "secs": 0.05,
+        "env": "darwin-1a2b3c4d",
+        "inputs": "default"
       }
     ],
     "reliability": {
-      "ok": 1,
-      "total": 1
+      "ok": 3,
+      "total": 3
     },
     "cost": {
       "compute_secs_avg": 0.05,

@@ -1,6 +1,6 @@
 # Pack Protocol 1.0
 
-Status: 1.0, stable. Licence: Apache-2.0 (spec, schemas, conformance suite, reference reader).
+Status: 1.0, stable (1.0.1: section 6 rules tightened, see 11). Licence: Apache-2.0 (spec, schemas, conformance suite, reference reader).
 The key words MUST, SHOULD and MAY are used as in RFC 2119.
 
 Pack Protocol is an open format for **packs**: small, tested recipes that let any AI agent finish one job and prove it.
@@ -86,14 +86,27 @@ inputs fingerprint `inputs` (a hash of the `LP_IN_*` values, `default` when none
 | level | name | rule (for the current version) |
 |---|---|---|
 | L0 | catalogued | no recorded run |
-| L1 | executed | latest run did not pass every check |
-| L2 | test-verified | latest run passed every check |
-| L3 | human-verified | L2 + at least one valid `approve` review by someone other than the author, notes >= 30 characters |
+| L1 | executed | checks ran, but the latest runs did not pass every check 3 times in a row |
+| L2 | test-verified | the last 3 runs (or more) in a row passed every check |
+| L3 | human-verified | L2 + at least one valid human `approve` review of this exact evidence by someone who did not write the pack, notes >= 30 characters |
 | L4 | reproducible | L3 + passing runs over >= 3 distinct `inputs` and >= 2 distinct `env` |
 
-The author is `pack.yaml` `author`, else the space `owner`. A review is valid when its Ed25519 `sig` verifies with `pubkey`
-over the canonical JSON (sorted keys, separators `,` `:`) of `pack, space, version, reviewer, date, verdict, notes, evidence,
-run`. Registries MUST also check that `pubkey` is registered to `reviewer`. `reliability` = passing runs / runs in history.
+**Who wrote it.** `pack.yaml` MAY carry `authored_by`: `agent:<name>` when an AI agent wrote the pack, or `human:@handle`.
+The no-self-review rule applies to the human author: `authored_by` if it names a human, else `author`, else the space
+`owner`. An agent-written pack can be approved by its owner. Registries SHOULD report how many L3 outcomes were approved
+only by their owner.
+
+**Evidence hash.** `evidence_hash` = `sha256:` + hex SHA-256 over, for each file of the pack in sorted path order except
+`outcome/results.json`, `outcome/reviews/*`, dotfiles and `INDEX.md`: the UTF-8 relative path, a NUL byte, and the SHA-256
+digest of the file (for `pack.yaml`: of its canonical JSON without `verification`, `reliability`, `cost`, `evidence_hash`).
+Re-running checks does not change it; changing the pack does.
+
+**Reviews.** A review is valid when its Ed25519 `sig` verifies with `pubkey` over the canonical JSON (sorted keys,
+separators `,` `:`) of `pack, space, version, reviewer, date, verdict, notes, evidence, run`, plus `kind, mode,
+evidence_hash` when any of those is present. `kind` is `human` (default) or `agent`; only `human` reviews count for L3.
+`mode` is `single` or `grid` (many packs judged from one evidence view). A review with an `evidence_hash` counts only while
+it equals the pack's current evidence hash. Registries MUST also check that `pubkey` is registered to `reviewer`, and SHOULD
+refuse reviews of a version or evidence that is not published (409). `reliability` = passing runs / runs in history.
 `cost` = measured compute seconds (and API spend when known).
 
 ## 7. Secrets
@@ -120,9 +133,14 @@ See `openapi.json`. Summary:
   `POST /v1/invites/{id}/accept`. `reject` (recipient) and `cancel` (sender) end it. `POST /v1/unshare` removes access at once.
   Key invites grant use through the owner's agent, never the value.
 - **Review.** `POST /v1/reviews` (section 6 record, verified against the reviewer's registered key).
-- **Stats.** `GET /v1/stats` (schemas/stats.schema.json): `packs` (coverage), `unique_outcomes` (distinct `outcome_id`; a pack
-  without one counts alone), `levels` (packs per level), and `headline` = { `verified_outcomes_L2plus`,
-  `human_verified_L3plus` }. An L3/L4 claim without a registry-recorded qualifying review counts as L2.
+- **Review in bulk.** `POST /v1/reviews/batch {reviews: [...]}`: one result per record.
+- **Stats.** `GET /v1/stats` (schemas/stats.schema.json) counts public packs only: `packs` (coverage), `unique_outcomes`
+  (distinct `outcome_id`; a pack without one counts alone), `levels` (packs per level), and `headline` =
+  { `verified_outcomes_L2plus`, `human_verified_L3plus` }. A registry caps every claimed level by what it can check: L2 needs
+  >= 3 recorded passing runs, L3/L4 a registry-recorded qualifying human review of the published version and evidence hash.
+  The same effective level is reported everywhere (space reads, search, stats).
+- **Clients** SHOULD send a descriptive `User-Agent` (e.g. `mytool/1.2`): some edge networks reject generic library defaults
+  such as `Python-urllib/3.x` with 403.
 - Errors are `{"error": "..."}` with 400/401/403/404/409/413/422.
 
 ## 9. Agent access (informative)
@@ -143,5 +161,7 @@ annotated as such. Tools that run code, publish or share say so in their descrip
 
 ## 11. Versioning
 
-This document is Pack Protocol 1.0. Additive changes (new optional fields, endpoints) bump the minor version. Breaking
+This document is Pack Protocol 1.0.1. 1.0.1 (2026-12-04) tightened section 6 before wide adoption: L2 needs 3 passing runs in
+a row, reviews may sign `kind`, `mode` and `evidence_hash`, `authored_by` defines who wrote a pack, stats count public packs
+only. Additive changes (new optional fields, endpoints) bump the minor version. Breaking
 changes bump the major version, and schema `$id`s carry the version.

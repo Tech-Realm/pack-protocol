@@ -13,7 +13,10 @@ import sys
 from . import ed25519, yamlish
 
 REVIEW_FIELDS = ("pack", "space", "version", "reviewer", "date", "verdict", "notes", "evidence", "run")
+REVIEW_FIELDS2 = REVIEW_FIELDS + ("kind", "mode", "evidence_hash")   # 1.0.1: signed when present
 MIN_NOTES = 30
+L2_RUNS = 3
+COMPUTED = ("verification", "reliability", "cost", "evidence_hash")
 
 
 def _b64d(s):
@@ -30,7 +33,8 @@ def load(path):
 
 def review_valid(r):
     try:
-        msg = json.dumps({k: r.get(k) for k in REVIEW_FIELDS}, sort_keys=True, separators=(",", ":")).encode()
+        keys = REVIEW_FIELDS2 if any(r.get(k) is not None for k in REVIEW_FIELDS2[len(REVIEW_FIELDS):]) else REVIEW_FIELDS
+        msg = json.dumps({k: r.get(k) for k in keys}, sort_keys=True, separators=(",", ":")).encode()
         return ed25519.verify(_b64d(r["pubkey"]), msg, _b64d(r["sig"]))
     except Exception:
         return False
@@ -38,6 +42,37 @@ def review_valid(r):
 
 def author(pack, space):
     return str(pack.get("author") or (space or {}).get("owner") or "")
+
+
+def human_author(pack, space):
+    """None when an AI agent wrote the pack (authored_by: agent:<name>); else the human whose review would be a self-review."""
+    a = str(pack.get("authored_by") or "").strip()
+    if a.startswith("agent:"):
+        return None
+    return a.split(":", 1)[-1].lstrip("@") if a else author(pack, space)
+
+
+def evidence_hash(pack_dir):
+    """sha256 over the pack's files (minus outcome/results.json, outcome/reviews/, dotfiles, INDEX.md) and pack.yaml without
+    computed fields. Re-running checks does not change it; changing the pack does."""
+    import hashlib
+    h = hashlib.sha256()
+    for d, dirs, files in os.walk(pack_dir):
+        dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x not in ("node_modules", "__pycache__"))
+        for f in sorted(files):
+            if f.startswith(".") and f not in (".gitignore", ".env.example"):
+                continue
+            p = os.path.join(d, f)
+            rel = os.path.relpath(p, pack_dir).replace(os.sep, "/")
+            if rel == "outcome/results.json" or rel.startswith("outcome/reviews/") or rel == "INDEX.md":
+                continue
+            if rel == "pack.yaml":
+                pd = load(p) or {}
+                data = json.dumps({k: v for k, v in pd.items() if k not in COMPUTED}, sort_keys=True, default=str).encode()
+            else:
+                data = open(p, "rb").read()
+            h.update(rel.encode() + b"\0" + hashlib.sha256(data).digest())
+    return "sha256:" + h.hexdigest()
 
 
 def level(pack_dir, space=None, registered_keys=None):
@@ -54,22 +89,30 @@ def level(pack_dir, space=None, registered_keys=None):
                     revs.append(load(os.path.join(rdir, f)) or {})
                 except Exception:
                     pass
-    a = author(pd, space)
-    approvals = [r for r in revs if str(r.get("version")) == v and r.get("verdict") == "approve" and r.get("reviewer") != a
+    ha = human_author(pd, space)
+    eh = evidence_hash(pack_dir)
+    approvals = [r for r in revs if str(r.get("version")) == v and r.get("verdict") == "approve" and r.get("reviewer") != ha
+                 and (r.get("kind") or "human") == "human" and (not r.get("evidence_hash") or r["evidence_hash"] == eh)
                  and len(str(r.get("notes") or "").strip()) >= MIN_NOTES and review_valid(r)
                  and (registered_keys is None or r.get("pubkey") in registered_keys.get(r.get("reviewer"), []))]
     hist = (res or {}).get("history") or ([res] if res else [])
     ok = [h for h in hist if h.get("ok")]
+    streak = 0
+    for h in reversed(hist):
+        if not h.get("ok"):
+            break
+        streak += 1
     reproducible = len({h.get("inputs") for h in ok}) >= 3 and len({h.get("env") for h in ok}) >= 2
     if not res:
         n = 0
-    elif not res.get("ok"):
+    elif not res.get("ok") or streak < L2_RUNS:
         n = 1
     elif not approvals:
         n = 2
     else:
         n = 4 if reproducible else 3
-    return {"level": "L%d" % n, "approvals": [r["reviewer"] for r in approvals], "reliability": {"ok": len(ok), "total": len(hist)}}
+    return {"level": "L%d" % n, "approvals": [r["reviewer"] for r in approvals], "reliability": {"ok": len(ok), "total": len(hist)},
+            "evidence_hash": eh}
 
 
 def find_packs(root):
