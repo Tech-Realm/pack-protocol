@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicpacks.io/protocol/1.1/schemas/provider-catalog.schema.json",
+  "title": "Provider catalog (an API's operations, tags and groups, for key overlays)",
+  "type": "object",
+  "required": ["v", "id", "hosts", "operations"],
+  "properties": {
+    "v": {"const": 1},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{1,39}$"},
+    "title": {"type": "string"},
+    "hosts": {"type": "array", "items": {"type": "string"}},
+    "auth": {"type": "object"},
+    "body": {"enum": ["form", "json"]},
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["op", "method", "path", "tags"],
+        "properties": {
+          "op": {"type": "string"},
+          "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]},
+          "path": {"type": "string", "pattern": "^/"},
+          "tags": {"type": "array", "items": {"enum": ["read", "write", "money_out", "destructive", "admin"]}},
+          "groups": {"type": "array", "items": {"type": "string"}},
+          "amount_param": {"type": "string"}
+        }
+      }
+    },
+    "groups": {"type": "object", "additionalProperties": {"type": "object", "properties": {"desc": {"type": "string"}, "ops": {"type": "array"}}}},
+    "profiles": {"type": "object"},
+    "source": {
+      "type": "object",
+      "properties": {
+        "repo": {"type": "string"}, "path": {"type": "string"}, "commit": {"type": "string"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "date": {"type": "string"}, "license": {"type": "string"},
+        "url": {"type": "string"}, "spec_version": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

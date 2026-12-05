@@ -203,3 +203,37 @@ readers keep working). 1.0.1 (2026-12-04) tightened section 6 before wide adopti
 a row, reviews may sign `kind`, `mode` and `evidence_hash`, `authored_by` defines who wrote a pack, stats count public packs
 only. Additive changes (new optional fields, endpoints) bump the minor version. Breaking
 changes bump the major version, and schema `$id`s carry the version.
+
+## Appendix A. Key overlays (informative, proposed for 1.1)
+
+Section 7 keeps key values on the owner's machine. Key overlays say what a person (or their agent) may do with a key shared
+with them: the owner's client checks every call before it injects the value. Nothing here changes a 1.0 reader; registries
+and clients that do not implement overlays keep working.
+
+- **Provider catalog** (`schemas/provider-catalog.schema.json`): an API's operations as `{op, method, path, tags, groups}`.
+  `path` is an OpenAPI path template including any server base path (`/v1/charges/{charge}/refund`). Tags: `read`, `write`,
+  `money_out`, `destructive`, `admin`. Groups are named sets of operations (`refunds`, `orders`, `chat`). `source` records the
+  spec it was built from (repository, commit, sha256 of the file, date, licence). Catalogs MAY be built from any OpenAPI
+  document; the reference client ships Stripe and OpenAI catalogs built from their official MIT-licensed specs.
+- **Policy** (`schemas/overlay-policy.schema.json`): one file per key on the owner's machine, signed with the owner's
+  Ed25519 key over the canonical JSON (sorted keys, no whitespace) without `sig`. A policy that does not verify MUST be
+  treated as refusing every call, never as absent. Rules: `effect` `allow` | `deny` | `quota`; `who` `*` | `self` |
+  `@handle` | `~device`; match fields `methods`, `path` (template, or glob with `*`/`**`), `ops`, `groups`, `tags`, `params`
+  (`{name: {gt|gte|lt|lte|eq|ne|in|nin|regex|exists}}` over query and body parameters); `quota` `{calls_per_day,
+  money_out_max}`; `expires`; `created_by` `user` | `agent:<name>`.
+- **Evaluation.** Normalise first: percent-decode once and refuse anything still encoded; treat `\` as `/`; collapse empty
+  segments; cut `;params`; resolve `.`/`..` (refuse climbing above the root); drop a trailing `/`; match case-insensitively;
+  refuse method override headers (`X-HTTP-Method-Override`, `X-Method-Override`, `X-HTTP-Method`) and a `_method` parameter
+  (400). Then: the first matching `deny` refuses; if any `allow` applies to the caller, only calls an `allow` matches pass;
+  otherwise the policy `default`; `quota` rules are checked last. A `deny` whose numeric condition cannot be evaluated
+  (parameter missing or not a number) MUST match. Implementations SHOULD forward the normalised path so the provider receives
+  what was checked.
+- **Refusal.** HTTP 403 (400 for unjudgeable requests, 429 for call quotas) with header `X-LogicPacks-Rule: <name>` and a
+  provider-shaped body `{"error": {"type": "logicpacks_overlay_denied", "code": "overlay_<decision>", "rule", "message"}}`.
+- **Call log.** On the owner's machine only: time, key, grant, who, method, host, operation id, path template, parameter
+  NAMES, status, sizes, duration, decision, rule. Never values, bodies, query strings or headers.
+- **Registry (optional).** `PUT /v1/keys/{key}/overlay {summaries: {who: [rule names]}}` (owner); received key listings carry
+  `overlay_rules` (names that apply to that grantee); `GET /v1/me/overlay`; opt-in counts `POST|GET /v1/calls/summaries`
+  (`{key, who, day, calls, denied, by_group}`). A registry never receives rule conditions, paths or values.
+- **Agent access.** Clients SHOULD expose `overlay_rules`, `overlay_test` and `call_log` (read-only) and `overlay_rule_add`,
+  `overlay_rule_remove`, `give_key` (need the user's approval; rules made by an agent carry `created_by: agent:<name>`).

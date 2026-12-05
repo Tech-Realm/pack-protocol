@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicpacks.io/protocol/1.1/schemas/overlay-policy.schema.json",
+  "title": "Key overlay policy (one per key, on the owner's machine)",
+  "type": "object",
+  "required": ["v", "key", "default", "rules", "sig"],
+  "properties": {
+    "v": {"const": 1},
+    "key": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,63}$"},
+    "provider": {"type": ["string", "null"], "description": "provider catalog id, e.g. stripe"},
+    "default": {"enum": ["allow", "deny"]},
+    "updated": {"type": "integer"},
+    "sig": {"type": "string", "description": "base64url Ed25519 signature by the owner over the canonical JSON without sig"},
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "effect", "who"],
+        "properties": {
+          "id": {"type": "string"},
+          "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.,-]{0,95}$"},
+          "effect": {"enum": ["allow", "deny", "quota"]},
+          "who": {"type": "string", "pattern": "^(\\*|self|@[a-z][a-z0-9_]{2,29}|~[a-z0-9]{4,40})$"},
+          "methods": {"type": "array", "items": {"type": "string"}},
+          "path": {"type": "string", "description": "path template (/v1/customers/{id}) or glob (* one segment, ** any)"},
+          "ops": {"type": "array", "items": {"type": "string"}},
+          "groups": {"type": "array", "items": {"type": "string"}},
+          "tags": {"type": "array", "items": {"enum": ["read", "write", "money_out", "destructive", "admin"]}},
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "gt": {"type": "number"}, "gte": {"type": "number"}, "lt": {"type": "number"}, "lte": {"type": "number"},
+                "eq": {"type": "string"}, "ne": {"type": "string"},
+                "in": {"type": "array", "items": {"type": "string"}}, "nin": {"type": "array", "items": {"type": "string"}},
+                "regex": {"type": "string"}, "exists": {"type": "boolean"}
+              }
+            }
+          },
+          "quota": {
+            "type": "object",
+            "properties": {"calls_per_day": {"type": "integer", "minimum": 0}, "money_out_max": {"type": "number", "minimum": 0}}
+          },
+          "expires": {"type": "integer"},
+          "created": {"type": "integer"},
+          "created_by": {"type": "string", "pattern": "^(user|agent:[A-Za-z0-9_.-]{1,40})$"},
+          "profile": {"type": "string"},
+          "note": {"type": "string"}
+        }
+      }
+    }
+  }
+}
