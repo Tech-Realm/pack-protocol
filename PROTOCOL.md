@@ -168,3 +168,67 @@ This document is Pack Protocol 1.0.1. 1.0.1 (2026-12-04) tightened section 6 bef
 a row, reviews may sign `kind`, `mode` and `evidence_hash`, `authored_by` defines who wrote a pack, stats count public packs
 only. Additive changes (new optional fields, endpoints) bump the minor version. Breaking
 changes bump the major version, and schema `$id`s carry the version.
+
+## Appendix B. Super Skills, local mocks and opening a repo (informative, proposed for 1.1)
+
+A Super Skill is a project skill an agent can trust: plain Agent Skills text (`SKILL.md`, the format Claude Code, Codex and
+other agents already load, and that `AGENTS.md` can point to) plus a machine-checkable `refs.yaml` that pins every code
+reference by hash, names the demo data to try it with, and says how to verify a change. Nothing here changes a 1.0 reader.
+Repo packs (section 12, proposed separately) carry Super Skills in `.logicpacks/skills/`; a plain pack MAY carry them in
+`skills/`; `skills: <path>` in the pack.yaml overrides the folder (relative to the project root).
+
+**Layout.** `skills/<name>/SKILL.md` REQUIRED, `skills/<name>/refs.yaml` OPTIONAL (`schemas/superskill-refs.schema.json`).
+A skill without refs.yaml is an ordinary Agent Skill and stays valid.
+
+- `SKILL.md`: YAML frontmatter `name` (equal to the folder; lowercase letters, digits, hyphens; <= 64) and `description`
+  (1-1024 characters, says when to use it), then a body an agent can follow **without any LogicPacks tool**: where the code
+  is (`path:line` and symbol), how to start the app and seed demo data with the project's own commands, the demo record to
+  try, what to do and not do, and the verify commands. Tools MAY add a LogicPacks shortcut (`logicpacks up`) next to the
+  plain commands, never instead of them.
+- `refs.yaml`: `version: 1`; `code[] {id, path, symbol, lines [a, b], sha256, role}` with role one of renders, fetches,
+  mutates, handler, route, test, config, other; `screens[] {route, file, line}`; `flows[] {name, steps[], demo {start, url,
+  seed "file#record", action, expect}}`; `services[]` (provider ids the flow touches); `chats[] {source, title, date,
+  excerpt <= 2 KB, link}`; `verify[]` (commands). Unknown fields are allowed.
+
+**Pinning.** The region of a code ref is its `lines` span, re-located to the nearest line that defines `symbol` when the code
+moved. `sha256` is the hex SHA-256 of the region with trailing whitespace removed from each line and blank lines dropped,
+joined by `\n` (the same rule as section 12). A ref is **ok** (hash matches at the recorded lines), **moved** (hash matches
+elsewhere: tools rewrite `lines` and the `path:line` citations in SKILL.md, nothing else), **stale** (the code changed:
+a person or agent re-reads it and re-pins) or **missing** (file or symbol gone). `python3 conformance/superskills.py hash
+<file> <a> <b>` prints the hash.
+
+**Safety.** A skill MUST NOT contain key values or values from the project's env files (section 7 applies to SKILL.md and
+refs.yaml). Validators SHOULD reject text that instructs the agent to reveal or send keys, env files or its instructions
+(prompt injection), and SHOULD NOT flag the same words under a prohibition ("never print the .env"). Chat excerpts are
+redacted before they are stored and are capped at 2 KB each.
+
+**Loading.** Clients SHOULD make a project's Super Skills visible where agents already look, without changing the
+project's tracked files: links in `.claude/skills/<name>` and `.agents/skills/<name>` that are excluded through
+`.git/info/exclude`, and an `AGENTS.md` block between `<!-- logicpacks:start -->` and `<!-- logicpacks:end -->` only when
+AGENTS.md is untracked or the owner asked for it. Over MCP the reference client offers `list_super_skills`,
+`get_super_skill` (text, refs with live ok/moved/stale status) and `generate_super_skill`.
+
+**Local mocks (no keys).** A project that names services MAY be run with no keys at all: the client serves local,
+**stateful** stand-ins (state survives restarts until reset) and gives the program mock keys instead of real ones. Mock keys
+carry the marker `lpmock` (`sk_test_lpmock_…`, `sk-lpmock-…`, `re_lpmock_…`, `SG.lpmock.…`, `whsec_lpmock_…`) so they can
+never be mistaken for real ones; scanners MAY allow them. Every mock response carries `X-LogicPacks-Mock: 1`. A client that
+proxies calls MUST refuse to send a mock key to a real provider host and MUST refuse to send a real key (or its placeholder)
+to a mock, answering 403 with `X-LogicPacks-Rule: mock-key-real-host` or `real-key-to-mock`. Webhooks from a mock are signed
+the way the real provider signs them, with the mock webhook secret. Demo records come from files in the project
+(`demo/`, `.logicpacks/demo/<service>.json`); `reset` restores them.
+
+**Opening a repo without an account.** `https://logicpacks.io/<owner>/<repo>` (the GitHub URL with the host swapped) is the
+link a person gives their agent. `GET /v1/repos/{owner}/{repo}` (unsigned) says whether the registry knows a public pack for
+it (`{known, pack {space, pack} | null, clone_url, open, page}`); private packs are never pointed at. Running someone else's
+repo needs the person's own OK on their machine (a dialog or terminal prompt, not the agent), as for packs. Reading public
+packs needs no account either: `GET …/bundle` of a `public-approved` pack MAY be served unsigned, and a remote MCP server MAY
+answer `search_packs`, `get_pack` and `open_repo` without sign-in while every tool that shares, publishes or changes
+anything asks for it (HTTP 401 with `WWW-Authenticate`).
+
+**Resharing.** After a repo runs, a client MAY offer once per machine to share the person's own repo the same way, with no
+account (`logicpacks share-repo`; over MCP `share_my_repo`, which MUST ask the user first). `POST /v1/reshare {via: cli|mcp|web,
+repo_hash}` counts it; `repo_hash` is the first 16 hex characters of the SHA-256 of the lowercased `owner/repo`, so no repo names are stored.
+
+**Conformance.** `python3 conformance/superskills.py check <project>` validates a project's Super Skills against its code:
+frontmatter, schema, every ref present and not stale, demo seeds present, no secret-looking values, no injection.
+`python3 conformance/superskills.py self-test` runs it against `examples/superskills/`.

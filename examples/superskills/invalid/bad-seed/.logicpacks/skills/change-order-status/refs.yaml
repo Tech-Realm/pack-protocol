@@ -1,0 +1,130 @@
+# LogicPacks Super Skill references (Pack Protocol 1.1). Refresh: logicpacks skills refresh
+version: 1
+kind: project
+code:
+  - id: orders-page
+    path: app.py
+    symbol: orders_page
+    lines:
+      - 128
+      - 129
+    role: renders
+    sha256: 865c57e473629b1de62a4459e2048e545d4693759160b98161b093c2d8b7eeb4
+  - id: order-page
+    path: app.py
+    symbol: order_page
+    lines:
+      - 133
+      - 143
+    role: renders
+    sha256: 21ce7a8109545cc456614762d41ed3c40bf3ca78ed95f064b18d987f1b2023ae
+  - id: orders-screen
+    path: static/orders-screen.js
+    symbol: OrdersScreen
+    lines:
+      - 19
+      - 26
+    role: renders
+    sha256: 6e26aa2f01cc9773e08a976c1d980074aaf26ff386c5fc0bdc6e4812372dbbc0
+  - id: list-orders
+    path: app.py
+    symbol: list_orders
+    lines:
+      - 75
+      - 76
+    role: fetches
+    sha256: 4d2a34a00c6ae8d4e60280e06101dc5a183564699101125d3e11cfde6f3e90dd
+  - id: get-order
+    path: app.py
+    symbol: get_order
+    lines:
+      - 79
+      - 81
+    role: fetches
+    sha256: 0b25f54a76cb9825c263ec82212353b4f753b1e7f6783f6df67c80fff035fbf3
+  - id: fetch-orders
+    path: static/orders-screen.js
+    symbol: fetchOrders
+    lines:
+      - 3
+      - 7
+    role: fetches
+    sha256: c87010f2f63c7da325155a2422ab7a4304e03628e6ed4ac8f066b12f6fde41e1
+  - id: order-status-form
+    path: app.py
+    symbol: order_status_form
+    lines:
+      - 147
+      - 150
+    role: mutates
+    sha256: 854029b1f9bb679191ee3c11e381e3bb6134bd3796a58259cae6861e500f979e
+  - id: order-refund-form
+    path: app.py
+    symbol: order_refund_form
+    lines:
+      - 154
+      - 156
+    role: mutates
+    sha256: fda1089e3b53d03c95c764aa302a887ed07cc74575c0ab4d3727824bd759df85
+  - id: update-order-status
+    path: app.py
+    symbol: update_order_status
+    lines:
+      - 171
+      - 179
+    role: mutates
+    sha256: 29fd92a3b9b9e67932ad0c4fa32d684af10d5202f777e79cd599c54209ce85a6
+  - id: refund-order
+    path: app.py
+    symbol: refund_order
+    lines:
+      - 183
+      - 188
+    role: mutates
+    sha256: b94fb6dde4593c9439d0242ba4055437f0e947f74026d7619c4447726a39ab68
+  - id: order-summary
+    path: app.py
+    symbol: order_summary
+    lines:
+      - 192
+      - 196
+    role: mutates
+    sha256: 02572acab7b13d2d5638b0a99d8eeff5fe97b1f7380c997abd7d6f42b9c51a30
+  - id: update-order-status-orders-screen
+    path: static/orders-screen.js
+    symbol: updateOrderStatus
+    lines:
+      - 9
+      - 17
+    role: mutates
+    sha256: 3a485126644100a9489c6c63c7026669a04900c234c2f3e118bff0930f833c5f
+screens:
+  - route: "/orders/<oid>"
+    file: app.py
+    line: 132
+flows:
+  - name: view orders
+    steps:
+      - start the app
+      - open /
+    demo:
+      start: logicpacks up
+      url: /
+      expect: the demo orders are listed
+  - name: change an order
+    steps:
+      - pick the demo record ord_1001
+      - POST /orders/ord_1001/status
+      - reload and check
+    demo:
+      start: logicpacks up
+      action: POST /orders/ord_1001/status
+      expect: "the change is saved: reload /orders/ord_1001 and it is still there"
+      seed: "demo/orders.json#ord_9999"
+      url: /orders/ord_1001
+services:
+  - openai
+  - stripe
+chats: []
+verify:
+  - python3 -m unittest discover -s tests -q

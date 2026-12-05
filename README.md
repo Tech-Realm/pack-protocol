@@ -12,11 +12,13 @@ L4 (reproducible). Registries list and share them over a small HTTP API.
 - [conformance/](conformance): test suite for packs, spaces, clients and registries
 - [reference/](reference): tiny reference reader (parses packs, computes levels; Python stdlib only)
 - [examples/](examples): valid and invalid packs
+- Super Skills (1.1 draft, Appendix B): `schemas/superskill-refs.schema.json`, `conformance/superskills.py`, `examples/superskills/`
 
 ```sh
 python3 conformance/run.py files ./my-space              # does my space conform?
 python3 conformance/run.py registry https://api.logicpacks.io
 python3 conformance/run.py self-test
+python3 conformance/superskills.py check ./my-repo     # are my Super Skills valid and not stale?
 python3 -m reference.packreader examples/valid/demo-space
 ```
 
