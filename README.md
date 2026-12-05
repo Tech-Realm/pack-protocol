@@ -21,3 +21,10 @@ python3 -m reference.packreader examples/valid/demo-space
 ```
 
 Python 3.9+, no dependencies. Licence: Apache-2.0. Reference implementation: LogicPacks (`lp`, https://logicpacks.io).
+
+## Implementations welcome
+
+Any agent, IDE, client or registry can implement Pack Protocol: read packs from a space, run their checks, or serve the
+registry API in `openapi.json`. Run the conformance suite against your implementation and open an issue to have it listed
+here. The reference implementation's command line tool (`lp`) and registry server are free to use but not open source yet;
+this repository (spec, schemas, conformance suite, reference reader) is.
