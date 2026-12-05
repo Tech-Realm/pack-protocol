@@ -26,10 +26,11 @@
       "type": "string",
       "enum": [
         "private",
+        "unlisted",
         "team",
         "public-approved"
       ],
-      "description": "public-approved in a file is a request; registries list publicly only after review"
+      "description": "public-approved in a file is a request; registries list publicly only after review. unlisted (1.1): readable by id or link, never listed"
     },
     "owner": {
       "type": "string"
