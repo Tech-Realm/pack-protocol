@@ -1,5 +1,8 @@
 # Pack Protocol 1.0
 
+Deterministic sharing for agentic codebases: the same environment, the same rules and the same access, every time,
+whichever agent opens it.
+
 Status: 1.0, stable (1.0.1: section 6 rules tightened, see 11). Licence: Apache-2.0 (spec, schemas, conformance suite, reference reader).
 The key words MUST, SHOULD and MAY are used as in RFC 2119.
 
