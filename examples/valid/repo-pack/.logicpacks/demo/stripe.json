@@ -1,0 +1,2 @@
+{"payment_intents": [{"id": "pi_demo_1001", "object": "payment_intent", "amount": 4999, "currency": "usd", "status": "succeeded",
+  "metadata": {"fulfillment": "pending"}}]}

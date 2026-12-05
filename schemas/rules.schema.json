@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicpacks.io/protocol/1.1/schemas/rules.schema.json",
+  "title": ".logicpacks/rules.yaml (repo pack guardrails, Pack Protocol 1.1)",
+  "type": "object",
+  "properties": {
+    "version": {"type": "integer", "minimum": 1},
+    "protected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["paths", "level"],
+        "properties": {
+          "name": {"type": "string"},
+          "paths": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+          "level": {"type": "string", "enum": ["no-touch", "maintainer-review"]},
+          "why": {"type": "string"}
+        }
+      }
+    },
+    "forbidden": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "anyOf": [{"required": ["pattern"]}, {"required": ["regex"]}],
+        "properties": {
+          "name": {"type": "string"},
+          "pattern": {"type": "string", "enum": ["lockfile change", "new dependency"]},
+          "regex": {"type": "string", "minLength": 1},
+          "files": {"type": "array", "items": {"type": "string"}},
+          "why": {"type": "string"},
+          "level": {"type": "string", "enum": ["failure", "needs-approval", "warning"]}
+        }
+      }
+    },
+    "required_checks": {
+      "type": "array",
+      "items": {"type": "object", "required": ["run"], "properties": {"name": {"type": "string"}, "run": {"type": "string", "minLength": 1}}}
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "max_files_changed": {"type": "integer", "minimum": 1},
+        "max_lines": {"type": "integer", "minimum": 1}
+      }
+    },
+    "agents": {
+      "type": "object",
+      "properties": {
+        "must_read": {"type": "array", "items": {"type": "string"}},
+        "ask_before": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+version: 1
+protected:
+  - paths: ["src/payments/**"]
+    level: no-touch
+    why: Payment code moves money.
+  - paths: ["migrations/**"]
+    level: maintainer-review
+    why: Schema changes are hard to undo.
+forbidden:
+  - name: lockfile
+    pattern: lockfile change
+    level: needs-approval
+  - name: no-console
+    regex: "console\\.log\\("
+    files: ["src/**"]
+    level: warning
+limits: {max_files_changed: 40, max_lines: 1500}
+agents:
+  must_read: [orders-screen]
+  ask_before: [schema change]

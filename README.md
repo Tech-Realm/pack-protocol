@@ -16,6 +16,7 @@ L4 (reproducible). Registries list and share them over a small HTTP API.
 
 ```sh
 python3 conformance/run.py files ./my-space              # does my space conform?
+python3 conformance/run.py files ./my-repo               # a repo pack (.logicpacks/, section 12)
 python3 conformance/run.py registry https://api.logicpacks.io
 python3 conformance/run.py self-test
 python3 conformance/superskills.py check ./my-repo     # are my Super Skills valid and not stale?

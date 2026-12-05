@@ -1,6 +1,7 @@
-"""Pack Protocol 1.0 conformance suite (stdlib only, Python 3.9+).
+"""Pack Protocol 1.0/1.1 conformance suite (stdlib only, Python 3.9+).
 
-  python3 conformance/run.py files <dir>        validate a pack, a space, or a folder of spaces (exit 1 on any failure)
+  python3 conformance/run.py files <dir>        validate a pack, a space, a folder of spaces, or a repo pack (a repo, or its
+                                                .logicpacks/ folder; section 12) (exit 1 on any failure)
   python3 conformance/run.py registry <url>     check a registry's public HTTP behaviour (no account needed)
   python3 conformance/run.py self-test          the suite checks itself against examples/ (valid passes, invalid fails)
 Add --json for machine output.
@@ -48,9 +49,9 @@ def _load(path, r):
         return None
 
 
-def check_secrets(root, r):
+def check_secrets(root, r, skip=()):
     for d, dirs, files in os.walk(root):
-        dirs[:] = [x for x in dirs if not x.startswith(".")]
+        dirs[:] = [x for x in dirs if not x.startswith(".") and x not in skip]
         for f in files:
             p = os.path.join(d, f)
             try:
@@ -128,11 +129,106 @@ def check_pack(d, space, r):
                 r.check("%s: no file over 1 MB" % rel, False, os.path.relpath(p, d))
 
 
+SKILL_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$")
+
+
+def _frontmatter(txt):
+    m = re.match(r"^---\s*\n(.*?)\n---\s*\n", txt, re.S)
+    if not m:
+        return None
+    try:
+        return yamlish.loads(m.group(1)) or {}
+    except (yamlish.YamlError, ValueError):
+        return None
+
+
+def _is_repo_pack(d):
+    p = os.path.join(d, "pack.yaml")
+    if not os.path.isfile(p):
+        return False
+    try:
+        return (packreader.load(p) or {}).get("kind") == "repo"
+    except (yamlish.YamlError, ValueError):
+        return False
+
+
+def check_repo_pack(d, r):
+    """Section 12: a repo pack folder (.logicpacks/)."""
+    rel = "repo pack"
+    pd = _load(os.path.join(d, "pack.yaml"), r)
+    if pd is None:
+        return
+    e = validate(pd, load_schema("repo-pack.schema.json"))
+    r.check("%s: pack.yaml schema" % rel, not e, "; ".join(e))
+    rp = os.path.join(d, pd.get("rules") or "rules.yaml")
+    if os.path.isfile(rp):
+        rd = _load(rp, r)
+        if rd is not None:
+            e = validate(rd, load_schema("rules.schema.json"))
+            r.check("%s: rules.yaml schema" % rel, not e, "; ".join(e))
+            for i, f in enumerate(rd.get("forbidden") or []):
+                if isinstance(f, dict) and f.get("regex"):
+                    try:
+                        re.compile(f["regex"])
+                        ok = True
+                    except re.error:
+                        ok = False
+                    r.check("%s: forbidden[%d].regex compiles" % (rel, i), ok)
+    names = [s.get("name") for s in pd.get("services") or [] if isinstance(s, dict)]
+    r.check("%s: service names unique" % rel, len(names) == len(set(names)))
+    sd = os.path.join(d, (pd.get("skills") or "skills/").rstrip("/"))
+    for n in sorted(os.listdir(sd)) if os.path.isdir(sd) else []:
+        sk = os.path.join(sd, n, "SKILL.md")
+        if not os.path.isdir(os.path.join(sd, n)):
+            continue
+        if not r.check("%s: skills/%s/SKILL.md exists" % (rel, n), os.path.isfile(sk)):
+            continue
+        fm = _frontmatter(open(sk, encoding="utf-8").read())
+        r.check("%s: skills/%s SKILL.md frontmatter (name, description)" % (rel, n),
+                isinstance(fm, dict) and bool(fm.get("name")) and bool(fm.get("description")))
+        if isinstance(fm, dict):
+            r.check("%s: skills/%s name equals folder and is a valid skill name" % (rel, n),
+                    fm.get("name") == n and bool(SKILL_NAME.match(str(fm.get("name")))), str(fm.get("name")))
+            r.check("%s: skills/%s description <= 1024 chars" % (rel, n), len(str(fm.get("description") or "")) <= 1024)
+        refs = os.path.join(sd, n, "refs.yaml")
+        if os.path.isfile(refs):
+            rf = _load(refs, r)
+            if rf is not None:
+                code = rf.get("code") or []
+                r.check("%s: skills/%s refs.yaml code entries have a path" % (rel, n),
+                        isinstance(code, list) and all(isinstance(c, dict) and c.get("path") for c in code))
+                r.check("%s: skills/%s refs.yaml sha256 values are hex" % (rel, n),
+                        all(re.fullmatch(r"[0-9a-f]{64}", str(c["sha256"])) for c in code if isinstance(c, dict) and c.get("sha256")))
+    dd = os.path.join(d, (pd.get("demo") or "demo/").rstrip("/"))
+    for f in sorted(os.listdir(dd)) if os.path.isdir(dd) else []:
+        if f.endswith(".json"):
+            try:
+                ok = isinstance(json.load(open(os.path.join(dd, f), encoding="utf-8")), dict)
+            except ValueError:
+                ok = False
+            r.check("%s: demo/%s is a JSON object of collections" % (rel, f), ok)
+    gi = os.path.join(os.path.dirname(d), ".gitignore")
+    if os.path.basename(d) == ".logicpacks" and os.path.isfile(gi):
+        r.check("%s: .logicpacks/private/ is gitignored" % rel, ".logicpacks/private" in open(gi, encoding="utf-8").read())
+    for d2, dirs, files in os.walk(d):
+        dirs[:] = [x for x in dirs if x not in ("private", ".state")]
+        for f in files:
+            p = os.path.join(d2, f)
+            if os.path.getsize(p) > 1024 * 1024:
+                r.check("%s: no file over 1 MB" % rel, False, os.path.relpath(p, d))
+    check_secrets(d, r, skip=("private", ".state"))
+
+
 def run_files(root):
     r = Result()
     root = os.path.abspath(root)
+    if _is_repo_pack(root) or _is_repo_pack(os.path.join(root, ".logicpacks")):
+        check_repo_pack(root if _is_repo_pack(root) else os.path.join(root, ".logicpacks"), r)
+        return r
     spaces = []
     for d, dirs, files in os.walk(root):
+        if ".logicpacks" in dirs and _is_repo_pack(os.path.join(d, ".logicpacks")):
+            check_repo_pack(os.path.join(d, ".logicpacks"), r)
         dirs[:] = [x for x in dirs if not x.startswith(".")]
         if "space.yaml" in files:
             spaces.append(d)
@@ -224,6 +320,9 @@ def self_test():
     lv = packreader.read(os.path.join(ex, "valid", "demo-space"))
     want = {p["name"]: p["level"] for p in lv["packs"]}
     r.check("reference reader computes levels (L0, L2, L3)", want == {"catalogued-only": "L0", "checked": "L2", "reviewed": "L3"}, str(want))
+    rv = run_files(os.path.join(ex, "valid", "repo-pack"))
+    r.check("examples/valid/repo-pack conforms (section 12)", rv.ok and any("repo pack" in i["check"] for i in rv.items),
+            "; ".join("%s %s" % (i["check"], i["detail"]) for i in rv.items if not i["ok"]))
     inv = os.path.join(ex, "invalid")
     for case in sorted(os.listdir(inv)):
         x = run_files(os.path.join(inv, case))
