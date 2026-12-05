@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicpacks.io/protocol/1.1/schemas/superskill-refs.schema.json",
+  "title": "Super Skill refs.yaml (skills/<name>/refs.yaml)",
+  "description": "Machine-checkable references for one Super Skill: code regions pinned by hash, screens, demo flows, services that run against local mocks without keys, redacted chat excerpts, and verify commands. SKILL.md next to it is the human/agent text; refs.yaml is what tools check.",
+  "type": "object",
+  "required": ["version", "code"],
+  "properties": {
+    "version": {"type": "integer", "minimum": 1, "maximum": 1},
+    "kind": {"type": "string", "enum": ["project", "pack"]},
+    "code": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "symbol", "lines", "sha256"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+          "path": {"type": "string", "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$", "description": "repo-relative, forward slashes, no .."},
+          "symbol": {"type": "string", "minLength": 1, "maxLength": 200},
+          "lines": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "role": {"type": "string", "enum": ["renders", "fetches", "mutates", "handler", "route", "test", "config", "other"]}
+        },
+        "additionalProperties": true
+      }
+    },
+    "screens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["route"],
+        "properties": {
+          "route": {"type": "string"},
+          "file": {"type": "string"},
+          "line": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "flows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "steps": {"type": "array", "items": {"type": "string"}},
+          "demo": {
+            "type": "object",
+            "properties": {
+              "start": {"type": "string"},
+              "url": {"type": "string"},
+              "seed": {"type": "string", "pattern": "^[^#]+(#.+)?$", "description": "demo file, optionally #record-id"},
+              "action": {"type": "string"},
+              "expect": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "services": {
+      "type": "array",
+      "description": "provider ids the flow touches (stripe, openai, resend, sendgrid, or a generic mock declared in mocks.yaml)",
+      "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"}
+    },
+    "chats": {
+      "type": "array",
+      "description": "short, redacted excerpts of the conversations that shaped this code; at most 2 KB each, never secrets",
+      "items": {
+        "type": "object",
+        "required": ["excerpt"],
+        "properties": {
+          "source": {"type": "string"},
+          "title": {"type": "string"},
+          "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+          "excerpt": {"type": "string", "maxLength": 2048},
+          "link": {"type": "string"}
+        }
+      }
+    },
+    "verify": {"type": "array", "items": {"type": "string", "minLength": 1}}
+  },
+  "additionalProperties": true
+}
