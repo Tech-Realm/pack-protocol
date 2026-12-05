@@ -3,7 +3,7 @@
 Deterministic sharing for agentic codebases: the same environment, the same rules and the same access, every time,
 whichever agent opens it.
 
-Status: 1.0, stable (1.0.1: section 6 rules tightened, see 11). Licence: Apache-2.0 (spec, schemas, conformance suite, reference reader).
+Status: 1.0, stable (1.0.1: section 6 rules tightened; 1.1 draft: principals, roles, unlisted, links, see 8.1 and 11). Licence: Apache-2.0 (spec, schemas, conformance suite, reference reader).
 The key words MUST, SHOULD and MAY are used as in RFC 2119.
 
 Pack Protocol is an open format for **packs**: small, tested recipes that let any AI agent finish one job and prove it.
@@ -29,8 +29,9 @@ AGENTS.md       REQUIRED  how an agent uses this space
 <pack>/         any folder (any depth) containing pack.yaml
 ```
 
-`visibility` is `private`, `team` or `public-approved`. In a file, `public-approved` is a request: a registry MUST NOT list a
-space publicly until it has reviewed it (registries report `public-pending` meanwhile). `env` declares the key NAMES packs
+`visibility` is `private`, `unlisted` (1.1), `team` or `public-approved`. In a file, `public-approved` is a request: a registry
+MUST NOT list a space publicly until it has reviewed it (registries report `public-pending` meanwhile). An `unlisted` space is
+readable by anyone who has its id or a link to it, and is never searched, listed, counted in stats or shown on a profile. `env` declares the key NAMES packs
 may use. Never values.
 
 ## 3. Pack
@@ -146,10 +147,43 @@ See `openapi.json`. Summary:
   such as `Python-urllib/3.x` with 403.
 - Errors are `{"error": "..."}` with 400/401/403/404/409/413/422.
 
+### 8.1 Principals, roles and links (1.1, additive)
+
+- **Principals.** A principal is a handle (`@name`) or a **device** `~` + 10 base32 chars of sha256(public key), for people with
+  no account. `POST /v1/devices {pubkey}` is signed with that key (`X-LP-User: ~id`); it needs no account. A device may read,
+  redeem links, get key tickets and leave; anything else answers 403 "needs an account". Registering a handle with the same key
+  (`POST /v1/users`) moves everything the device joined to the handle. `GET /v1/me` returns `{principal, handle, device}`.
+- **Handles.** Lowercase only. Registries MUST reserve their site's top-level paths and brand names; `GET /v1/handles/check`
+  returns `{available, reason}` (`invalid | reserved | taken | held`). `POST /v1/users/{h}/rename {new}`: at most once per 30 days;
+  the old handle answers 301 `{moved_to}` (with `Location`) for 90 days and cannot be registered by anyone else meanwhile.
+  Grant and link signatures never cover the owner's handle, so a rename keeps them valid.
+- **Roles.** Stored `owner | write | read`; product names owner / editor / viewer. `POST /v1/spaces/{id}/members {handle, role}`
+  creates an invite the person must accept (never a direct add). `GET …/members` (members only), `POST …/members/{h} {role}`
+  (owner), `DELETE …/members/{h}` (owner, or the member leaving). `PATCH /v1/spaces/{id} {title, description, visibility}` with
+  `private | unlisted | team | request-public`. `POST /v1/spaces/{id}/transfer {to}` (accept required).
+  `POST /v1/spaces/{id}/packs/{pack}/move {to_space}` keeps the old ref resolving (`GET /v1/packs/{space}/{pack}` and bundle reads
+  follow the move), and moves usage and links.
+- **Links.** `POST /v1/links {kind: space|pack|key|bundle, target, role, single_use, max_uses, ttl, grant_ttl, overlay_profile,
+  label}` returns the code once: `LP-XXXX-XXXX-XXXX` (alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`); registries store only a hash.
+  URL form `https://<site>/j/<code>`. `GET /v1/links/resolve?code=` (unsigned) returns `{kind, title, owner_handle,
+  needs_principal}` or 404; `POST /v1/links/redeem {code}` (handle or device). Any invalid, expired, revoked or used-up code is
+  the same 404 `not found` (no oracle). `GET /v1/links`, `DELETE /v1/links/{id}`, `GET /v1/links/{id}/log` are the owner's.
+  Key links carry `owner_sig` = Ed25519 over the canonical JSON `{"v":1,"via":"link","link":id,"kind":"key","key":NAME,
+  "ttl":grant_ttl,"overlay":profile|null}` (sorted keys, no spaces): the owner's key service MUST verify it before honouring a
+  grant made by a redeem.
+- **Offboarding and usage.** `POST /v1/offboard {who, dry_run}` lists, then removes, a principal from every space, pack, key
+  grant, link and pending invite of the caller. `GET /v1/me/usage?since=7&pack=` returns per-principal fetch counts of the
+  caller's own packs (private included); nobody else sees them.
+- **The 404 rule.** For anything the caller cannot see, every route answers 404, never a 403 or 409 that confirms it exists.
+  403 is only for callers who can see the thing but lack the right (a viewer pushing). Key hosts (`GET /v1/hosts/{owner}`) are
+  answered only to the owner and principals holding an active grant from them.
+
 ## 9. Agent access (informative)
 
 Clients SHOULD expose packs to agents with these MCP tools: `search_packs`, `get_pack`, `run_pack`, `check_pack`,
-`push_pack`, `share`, `list_invites`, `accept_invite`, `reject_invite`, `review_pack`, `my_packs`. The read-only tools are
+`push_pack`, `share`, `list_invites`, `accept_invite`, `reject_invite`, `review_pack`, `my_packs`; 1.1 adds `create_link`,
+`list_links`, `link_log`, `revoke_link`, `redeem_link`, `space_members`, `invite_to_space`, `remove_member`, `offboard`,
+`pack_usage`, `whoami`. Read tools MAY work without sign-in; tools that change anything need a signed principal. The read-only tools are
 annotated as such. Tools that run code, publish or share say so in their descriptions and need the user's approval.
 
 ## 10. Conformance
@@ -164,7 +198,8 @@ annotated as such. Tools that run code, publish or share say so in their descrip
 
 ## 11. Versioning
 
-This document is Pack Protocol 1.0.1. 1.0.1 (2026-12-04) tightened section 6 before wide adoption: L2 needs 3 passing runs in
+This document is Pack Protocol 1.0.1 plus the 1.1 draft additions in 8.1 (principals, roles, unlisted, links; additive: 1.0
+readers keep working). 1.0.1 (2026-12-04) tightened section 6 before wide adoption: L2 needs 3 passing runs in
 a row, reviews may sign `kind`, `mode` and `evidence_hash`, `authored_by` defines who wrote a pack, stats count public packs
 only. Additive changes (new optional fields, endpoints) bump the minor version. Breaking
 changes bump the major version, and schema `$id`s carry the version.
