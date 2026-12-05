@@ -1,6 +1,6 @@
 # Pack Protocol
 
-**[LogicPacks](https://logicpacks.io) is the open capability layer for AI agents: verified, reusable outcomes your agent can use, free, with no sign-up.** Pack Protocol is its open spec. Tell your agent "use logicpacks.io to …" and it reads https://logicpacks.io/setup.md.
+**[LogicPacks](https://logicpacks.io): deterministic sharing for agentic codebases.** Share a repo your teammate (or their agent) can run locally, with the same environment, rules and access every time; real keys never leave the owner's machine. Pack Protocol is its open spec.
 
 An open format for **packs**: tested recipes (spec + code + outcome checks) that let any AI agent finish a job and prove it.
 Packs live in spaces, can be chained into workflows, and carry evidence and verification levels from L0 (catalogued) to
