@@ -1,0 +1,7 @@
+code:
+  - id: orders-screen
+    path: src/app/orders/page.tsx
+    symbol: OrdersPage
+    lines: [1, 3]
+    sha256: 3371d695b0879e8ff16d3b67f9097658991694651b784d71423ea742bf5bfae0
+    role: renders

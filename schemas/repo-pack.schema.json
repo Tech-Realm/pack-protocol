@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://logicpacks.io/protocol/1.1/schemas/repo-pack.schema.json",
+  "title": ".logicpacks/pack.yaml (repo pack, Pack Protocol 1.1)",
+  "type": "object",
+  "required": ["kind", "name", "summary", "run"],
+  "properties": {
+    "protocol": {"type": "string", "pattern": "^1\\.[1-9][0-9]*$"},
+    "kind": {"type": "string", "enum": ["repo"]},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 300},
+    "repo": {
+      "type": "object",
+      "properties": {
+        "url": {"type": "string"},
+        "default_branch": {"type": "string"}
+      }
+    },
+    "pinned": {
+      "type": "object",
+      "properties": {
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{7,64}$"},
+        "digest_sha": {"type": "string"}
+      }
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "setup": {"type": "string"},
+        "start": {"type": "string"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "health_url": {"type": "string"},
+        "health_cmd": {"type": "string"},
+        "health_timeout": {"type": "number", "minimum": 1}
+      }
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+          "provider": {"type": "string"},
+          "key": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,63}$"},
+          "hosts": {"type": "array", "items": {"type": "string"}},
+          "base_url_env": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,63}$"},
+          "modes": {"type": "array", "minItems": 1, "items": {"type": "string", "enum": ["real", "mock"]}}
+        }
+      }
+    },
+    "demo": {"type": "string"},
+    "skills": {"type": "string"},
+    "rules": {"type": "string"},
+    "mocks": {"type": "string"},
+    "private_part": {"type": "boolean"},
+    "registry": {
+      "type": "object",
+      "properties": {
+        "space": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+        "pack": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+        "converter": {"type": "string"}
+      }
+    }
+  }
+}

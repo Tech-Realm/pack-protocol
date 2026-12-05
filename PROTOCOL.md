@@ -3,7 +3,7 @@
 Deterministic sharing for agentic codebases: the same environment, the same rules and the same access, every time,
 whichever agent opens it.
 
-Status: 1.0, stable (1.0.1: section 6 rules tightened, see 11). Licence: Apache-2.0 (spec, schemas, conformance suite, reference reader).
+Status: 1.0, stable (1.0.1: section 6 rules tightened, see 11). 1.1 (draft, additive): repo packs, section 12. Licence: Apache-2.0 (spec, schemas, conformance suite, reference reader).
 The key words MUST, SHOULD and MAY are used as in RFC 2119.
 
 Pack Protocol is an open format for **packs**: small, tested recipes that let any AI agent finish one job and prove it.
@@ -164,7 +164,67 @@ annotated as such. Tools that run code, publish or share say so in their descrip
 
 ## 11. Versioning
 
-This document is Pack Protocol 1.0.1. 1.0.1 (2026-12-04) tightened section 6 before wide adoption: L2 needs 3 passing runs in
+This document is Pack Protocol 1.0.1, plus section 12 (repo packs), which is 1.1. 1.0.1 (2026-12-04) tightened section 6 before wide adoption: L2 needs 3 passing runs in
 a row, reviews may sign `kind`, `mode` and `evidence_hash`, `authored_by` defines who wrote a pack, stats count public packs
 only. Additive changes (new optional fields, endpoints) bump the minor version. Breaking
 changes bump the major version, and schema `$id`s carry the version.
+
+## 12. Repo packs (1.1)
+
+Added in 1.1 (additive: 1.0 readers ignore `.logicpacks/`). A **repo pack** lives inside a code repository and says how
+to run that repository locally (real keys or local mocks), what an agent must know before changing it, and what a change
+may not touch. It needs no account to use.
+
+```
+.logicpacks/
+  pack.yaml            REQUIRED  schemas/repo-pack.schema.json (kind: repo)
+  rules.yaml           OPTIONAL  schemas/rules.schema.json (guardrails)
+  skills/<name>/       OPTIONAL  Super Skills: SKILL.md (Agent Skills format) + refs.yaml (code references)
+  demo/<service>.json  OPTIONAL  seed data for local mocks: {"<collection>": [records]}; made-up data only
+  mocks.yaml           OPTIONAL  extra mock resources
+  private/             NEVER committed (MUST be gitignored); see "Private part"
+  .state/              NEVER committed: local mock state and logs
+PACK.md                OPTIONAL  a pointer for people
+AGENTS.md              SHOULD    carry a block between <!-- logicpacks:start --> and <!-- logicpacks:end -->
+```
+
+**pack.yaml.** `kind: repo`, `name`, `summary`, `run {setup, start, port, health_url | health_cmd, health_timeout}` (`${PORT}`
+is substituted), `services[] {name, provider, key (env NAME), hosts, base_url_env, modes: [real, mock]}`, `pinned {commit}`,
+`repo {url, default_branch}`, `private_part` (bool) and `registry {space, pack}` (optional). Key VALUES never appear (section 7).
+
+**Running (`up`).** A client finds `.logicpacks/pack.yaml` by walking up from the working folder. For each service it uses
+the real key when the person has one (own vault, or a grant whose overlay rules then apply) and a local mock otherwise, or as
+the person chooses. A mock service MUST be stateful (a change survives a refresh and a restart until reset), seeded from
+`demo/`, reachable on loopback only, and accept only mock keys (the reference client uses `lpmock_…`); its base URL goes in
+`base_url_env`. The client runs `setup` once, then `start`, and waits until `health_url` answers 2xx. An expired grant falls
+back to the mock with a message that says so.
+
+**rules.yaml.** `protected[] {paths (globs: ** any depth, * one segment, a bare folder covers its contents), level: no-touch |
+maintainer-review, why}`, `forbidden[] {pattern: "lockfile change" | "new dependency", or regex (on added lines), files, level:
+failure | needs-approval | warning, why}`, `required_checks[] {name, run}`, `limits {max_files_changed, max_lines}`,
+`agents {must_read, ask_before}`. `.logicpacks/**` and `PACK.md` are protected as maintainer-review by default.
+
+**Checking a change.** A checker MUST read rules.yaml from the BASE of the change (the commit a pull request targets, or
+HEAD for a local commit), never from the change itself, so a change cannot weaken the rules it is checked against. Findings
+have a level: `failure` (no-touch path, failing forbidden rule, limits, a secret-looking value on an added line),
+`needs-approval` (maintainer-review path; becomes informational when a maintainer approved, e.g. the `logicpacks:approved`
+label), `warning` (stale skill reference) or `info`. Verdict: fail if any failure, else needs-approval if any, else pass.
+Secret findings MUST carry only a masked form of the value. A CI integration SHOULD run the check on pull request code with
+a read-only token and no secrets, and post comments from a separate job that never checks out or runs pull request code.
+
+**Super Skills.** `skills/<name>/SKILL.md` follows the Agent Skills format (frontmatter `name` equal to the folder, lowercase
+letters, digits and hyphens; `description` <= 1024 characters). `refs.yaml` lists `code[] {id, path, symbol, lines [a, b],
+sha256, role}`. The referenced region is the `lines` span, re-located to the line that defines `symbol` when the code moved.
+`sha256` is the hex SHA-256 of the region with trailing whitespace removed from each line and blank lines dropped, joined by
+`\n`. A reference is **stale** when its file or symbol is gone or the hash differs; moving code without changing it is not stale.
+
+**AGENTS.md block.** Generated from the pack: how to run it, protected paths with their why, forbidden changes, limits, the
+Super Skills with their paths, and "run the check before you finish". Tools rewrite only the text between the markers.
+
+**Private part.** Files a repo cannot hold (env files, schema dumps) go in `.logicpacks/private/` and are uploaded encrypted:
+a fresh content key encrypts the folder, and that key is wrapped for each device of each person the owner granted (X25519
+derived from the device's Ed25519 key). A registry stores ciphertext and wrapped keys only, answers 404 to anyone not
+explicitly granted (public visibility does not count), and never lists private files in bundles, digests or search.
+
+**Conformance.** `python3 conformance/run.py files <repo or .logicpacks>` validates a repo pack: schemas, skill frontmatter,
+refs, demo files, the private folder being gitignored, and no secret values.

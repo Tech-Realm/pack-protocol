@@ -1,0 +1,23 @@
+protocol: "1.1"
+kind: repo
+name: shop-demo
+summary: A small shop admin; runs locally with a real Stripe key or a local stateful Stripe mock.
+repo:
+  url: "https://github.com/example/shop-demo"
+  default_branch: main
+run:
+  setup: npm ci
+  start: "npm run dev -- --port ${PORT}"
+  port: 3000
+  health_url: "http://127.0.0.1:${PORT}/api/health"
+services:
+  - name: stripe
+    provider: stripe
+    key: STRIPE_SECRET_KEY
+    hosts: [api.stripe.com]
+    base_url_env: STRIPE_API_BASE
+    modes: [real, mock]
+demo: demo/
+skills: skills/
+rules: rules.yaml
+private_part: false

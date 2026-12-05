@@ -1,0 +1,3 @@
+protected:
+  - paths: ["src/payments/**"]
+    level: sometimes
